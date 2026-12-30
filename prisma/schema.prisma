@@ -1,0 +1,239 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  name            String
+  passwordHash    String
+  currency        String    @default("INR")
+  hourlyRate      Int       @default(1200)
+  hoursPerDay     Int       @default(6)
+  workDays        Int[]     @default([1, 2, 3, 4, 5])
+  availableFrom   DateTime  @default(now())
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  projects        Project[]
+  sessions        Session[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Project {
+  id                 String               @id @default(cuid())
+  ownerId            String
+  title              String
+  clientName         String?
+  projectType        String               @default("small_business_website")
+  targetDeadlineText String?
+  targetDeadlineDate DateTime?
+  statedBudget       Int?
+  currency           String               @default("INR")
+  status             String               @default("draft") // draft | awaiting_client | approved | in_progress
+  shareToken         String?              @unique
+  shareExpiresAt     DateTime?
+  briefSummary       String               @default("")
+  briefNotes         String               @default("")
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  owner              User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  messages           SourceMessage[]
+  requirements       Requirement[]
+  forks              ProjectFork[]
+  deliverables       Deliverable[]
+  clientAssets       ClientAsset[]
+  conflicts          Conflict[]
+  briefVersions      BriefVersion[]
+  scopeChanges       ScopeChangeRequest[]
+}
+
+model SourceMessage {
+  id          String   @id @default(cuid())
+  projectId   String
+  msgIndex    Int
+  sender      String
+  channel     String   // whatsapp | email | paste
+  timestamp   String?
+  rawText     String
+  contentHash String
+  language    String?
+  processed   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, contentHash])
+}
+
+model Requirement {
+  id                String   @id @default(cuid())
+  projectId         String
+  category          String   // pages | features | content | design | deadline | budget | deliverables
+  title             String
+  status            String   // confirmed | unclear | missing
+  detail            String
+  sourceQuote       String?
+  sourceMessageId   String?
+  quoteVerified     Boolean  @default(false)
+  originalLanguage  String?
+  isBlocking        Boolean  @default(false)
+  isManualOverride  Boolean  @default(false)
+  mergedFromIds     String[] @default([])
+  forkKey           String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  project           Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model ForkLibraryItem {
+  id                String   @id @default(cuid())
+  forkKey           String   @unique
+  category          String
+  title             String
+  question          String
+  plainDescription  String
+  defaultPhase      Int      @default(1) // 1 or 2
+  dependsOnForkKey  String?
+  dependsOnOptionId String?
+  optionsJson       Json
+  createdAt         DateTime @default(now())
+}
+
+model ProjectFork {
+  id                 String   @id @default(cuid())
+  projectId          String
+  forkKey            String
+  requirementId      String?
+  category           String
+  title              String
+  question           String
+  plainDescription   String
+  source             String   @default("library") // library | generated
+  isRequired         Boolean  @default(true)
+  isBlocking         Boolean  @default(false)
+  dependsOnForkKey   String?
+  dependsOnOptionIds String[] @default([])
+  optionsJson        Json
+  selectedOptionId   String?  // null means Unresolved!
+  customAnswerText   String?
+  answeredAt         DateTime?
+  sortOrder          Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  project            Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, forkKey])
+}
+
+model Deliverable {
+  id               String   @id @default(cuid())
+  projectId        String
+  phase            Int      @default(1) // 1 or 2
+  title            String
+  description      String
+  doneWhen         String
+  responsible      String   // developer | client | shared
+  sourceForkKey    String?
+  estimatedHours   Int      @default(0)
+  checked          Boolean  @default(false)
+  sortOrder        Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  project          Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model ClientAsset {
+  id             String    @id @default(cuid())
+  projectId      String
+  title          String
+  description    String
+  assetType      String    // content | brand | access | legal
+  dueDate        DateTime?
+  requiredBefore String?
+  received       Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  project        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model Conflict {
+  id            String   @id @default(cuid())
+  projectId     String
+  conflictType  String   // contradiction | deadline_risk | budget_risk | choice_mismatch
+  severity      String   // high | medium | low
+  title         String
+  explanation   String
+  evidenceJson  Json
+  resolved      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  project       Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model BriefVersion {
+  id             String   @id @default(cuid())
+  projectId      String
+  versionNumber  Int
+  label          String
+  locked         Boolean  @default(false)
+  approvedBy     String?
+  approvedEmail  String?
+  approvedAt     DateTime?
+  fingerprint    String
+  totalCost      Int
+  totalHours     Int
+  currency       String
+  deliveryDate   DateTime?
+  snapshotJson   Json
+  createdAt      DateTime @default(now())
+
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, versionNumber])
+}
+
+model ScopeChangeRequest {
+  id             String    @id @default(cuid())
+  projectId      String
+  rawMessage     String
+  classification String    // included | changed | new
+  title          String
+  rationale      String
+  costImpact     Int       @default(0)
+  hoursImpact    Int       @default(0)
+  daysImpact     Int       @default(0)
+  status         String    @default("pending") // pending | approved | declined
+  decidedBy      String?
+  decidedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  project        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model AnalysisCache {
+  id           String   @id @default(cuid())
+  cacheKey     String   @unique
+  provider     String
+  responseJson Json
+  createdAt    DateTime @default(now())
+}

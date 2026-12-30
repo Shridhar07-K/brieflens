@@ -1,0 +1,11 @@
+.data
+.next
+node_modules
+out
+.env
+.env.local
+.env*.local
+tsconfig.tsbuildinfo
+*.log
+.DS_Store
+docker-compose.yml
